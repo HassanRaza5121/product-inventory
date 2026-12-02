@@ -2,7 +2,7 @@ import { ApiError, request } from "./client";
 import { PAGE_SIZE, SORT_OPTIONS } from "../utils/productQuery";
 import type { ProductQuery } from "../utils/productQuery";
 import type { Product, ProductsResponse } from "../types/product";
-
+import type { ProductInput } from "../utils/productForm";
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
@@ -77,4 +77,23 @@ export async function getProduct(id: number, signal?: AbortSignal): Promise<Prod
   const data = await request(`/products/${id}`, { signal });
   if (!isProduct(data)) throw new ApiError("The server sent data in an unexpected format.", 0);
   return data;
+}
+
+
+// POST /products/add: the server answers with the new product's id.
+export async function createProduct(input: ProductInput): Promise<{ product: Product; serverId: number }> {
+  const data = await request("/products/add", { method: "POST", body: JSON.stringify(input) });
+  if (!isRecord(data) || typeof data.id !== "number") throw new ApiError("The server sent data in an unexpected format.", 0);
+
+  // The simulated server returns the SAME id every time, which would break React keys.
+  // So we give our local copy its own unique id. A negative number can never clash with a real one.
+  const product: Product = {
+    ...input,
+    id: -Date.now(),
+    discountPercentage: 0,
+    rating: 0,
+    images: [],
+    isLocal: true, // this product exists only on our screen
+  };
+  return { product, serverId: data.id };
 }

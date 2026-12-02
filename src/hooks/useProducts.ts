@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { getProducts } from "../api/products";
+import { toApiError } from "../api/client";
 import type { ApiError } from "../api/client";
 import type { ProductQuery } from "../utils/productQuery";
 import type { ProductsResponse } from "../types/product";
-import { isAbortError, toApiError } from "../api/client";
+
 // What we remember: the result, and WHICH request it belongs to (the key).
 interface Result {
   key: string;
@@ -21,21 +22,21 @@ export function useProducts(query: ProductQuery, enabled = true) {
   const { search, category, sort, page } = query;
   const key = `${search}|${category}|${sort}|${page}|${attempt}`; // identifies THIS exact request
 
-    useEffect(() => {
-    if (!enabled) return;
-    // NEW IN DAY 7: an AbortController can CANCEL a request while it is in flight.
-    const controller = new AbortController();
+  useEffect(() => {
+    if (!enabled) return; // nothing to fetch yet
+    let ignore = false; // set to true by the cleanup when this request becomes outdated
 
-    // We give fetch the controller's "signal". Calling controller.abort() makes that fetch reject.
-    getProducts({ search, category, sort, page }, controller.signal)
-      .then((data) => setResult({ key, data, error: null }))
+    getProducts({ search, category, sort, page })
+      .then((data) => {
+        if (!ignore) setResult({ key, data, error: null }); // only store an up-to-date answer
+      })
       .catch((error: unknown) => {
-        if (isAbortError(error)) return; // we cancelled it on purpose: not an error, say nothing
-        setResult({ key, data: null, error: toApiError(error) });
+        if (!ignore) setResult({ key, data: null, error: toApiError(error) });
       });
 
-    // DAY 5 RECAP: cleanup. It runs before the next request starts, and on unmount.
-    return () => controller.abort(); // cancel the request that is no longer needed
+    return () => {
+      ignore = true; // DAY 5 RECAP: cleanup. Runs before the next request and on unmount
+    };
   }, [enabled, key, search, category, sort, page]);
 
   // DERIVED, never stored (DAY 3 RECAP). The result counts only if it belongs to THIS request.
