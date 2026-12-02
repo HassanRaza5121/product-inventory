@@ -60,3 +60,21 @@ export async function getProducts(query: ProductQuery, signal?: AbortSignal): Pr
   if (!isProductsResponse(data)) throw new ApiError("The server sent data in an unexpected format.", 0);
   return data;
 }
+
+// GET /products/category-list returns plain text names: ["beauty", "fragrances", ...]
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every((item) => typeof item === "string");
+}
+
+export async function getCategories(signal?: AbortSignal): Promise<string[]> {
+  const data = await request("/products/category-list", { signal });
+  if (!isStringArray(data)) throw new ApiError("The server sent data in an unexpected format.", 0);
+  return data;
+}
+
+// GET /products/5
+export async function getProduct(id: number, signal?: AbortSignal): Promise<Product> {
+  const data = await request(`/products/${id}`, { signal });
+  if (!isProduct(data)) throw new ApiError("The server sent data in an unexpected format.", 0);
+  return data;
+}
