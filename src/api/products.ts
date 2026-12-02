@@ -1,22 +1,26 @@
 import { ApiError, request } from "./client";
+import { PAGE_SIZE, SORT_OPTIONS } from "../utils/productQuery";
+import type { ProductQuery } from "../utils/productQuery";
 import type { Product, ProductsResponse } from "../types/product";
 
-// Small helper: "is this a non-null object?" Used by the checks below.
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-// NEW IN DAY 7: a RUNTIME CHECK. "value is Product" tells TypeScript: when this returns true,
-// treat the value as a Product. We check the fields the UI cannot work without.
+// DAY 7 RECAP: a runtime check for everything the UI relies on.
 function isProduct(value: unknown): value is Product {
   if (!isRecord(value)) return false;
   return (
     typeof value.id === "number" &&
     typeof value.title === "string" &&
+    typeof value.description === "string" &&
     typeof value.category === "string" &&
     typeof value.price === "number" &&
+    typeof value.discountPercentage === "number" &&
+    typeof value.rating === "number" &&
     typeof value.stock === "number" &&
-    typeof value.thumbnail === "string"
+    typeof value.thumbnail === "string" &&
+    Array.isArray(value.images)
   );
 }
 
@@ -24,28 +28,35 @@ function isProductsResponse(value: unknown): value is ProductsResponse {
   if (!isRecord(value)) return false;
   return (
     Array.isArray(value.products) &&
-    value.products.every(isProduct) && // EVERY product must pass the check
+    value.products.every(isProduct) &&
     typeof value.total === "number" &&
     typeof value.skip === "number" &&
     typeof value.limit === "number"
   );
 }
 
-interface GetProductsParams {
-  limit: number; // page size
-  skip: number; // how many to skip
-  signal?: AbortSignal; // OPTIONAL: lets a caller cancel the request (Step 3)
-}
+// GET one page of products. The query decides WHICH endpoint and WHICH parameters to use.
+export async function getProducts(query: ProductQuery, signal?: AbortSignal): Promise<ProductsResponse> {
+  const { search, category, sort, page } = query;
 
-// GET /products?limit=10&skip=0
-export async function getProducts({ limit, skip, signal }: GetProductsParams): Promise<ProductsResponse> {
-  // URLSearchParams builds and ENCODES the query string for us: "limit=10&skip=0"
-  const query = new URLSearchParams({ limit: String(limit), skip: String(skip) });
-  const data = await request(`/products?${query}`, { signal });
+  // limit = page size, skip = how many products come before this page
+  const params = new URLSearchParams({ limit: String(PAGE_SIZE), skip: String((page - 1) * PAGE_SIZE) });
 
-  // Do not trust the data. If the shape is wrong, fail loudly with a clear message.
-  if (!isProductsResponse(data)) {
-    throw new ApiError("The server sent data in an unexpected format.", 0);
+  const { sortBy, order } = SORT_OPTIONS[sort];
+  if (sortBy && order) {
+    params.set("sortBy", sortBy); // which field to sort by
+    params.set("order", order); // "asc" or "desc"
   }
-  return data; // from here on, TypeScript knows this is a ProductsResponse
+
+  let path = "/products"; // the whole collection
+  if (search !== "") {
+    path = "/products/search"; // search wins over category: the API cannot combine them
+    params.set("q", search);
+  } else if (category !== "all") {
+    path = `/products/category/${encodeURIComponent(category)}`; // encode, in case of odd characters
+  }
+
+  const data = await request(`${path}?${params}`, { signal });
+  if (!isProductsResponse(data)) throw new ApiError("The server sent data in an unexpected format.", 0);
+  return data;
 }

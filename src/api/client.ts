@@ -58,3 +58,15 @@ export async function request(path: string, options: RequestInit = {}): Promise<
 
   return response.json(); // success: parse the JSON text into a JavaScript value
 }
+
+
+
+// A cancelled request is not a failure. Callers use this to ignore it.
+export function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+// Whatever was thrown, hand the screen a real ApiError.
+export function toApiError(error: unknown): ApiError {
+  return error instanceof ApiError ? error : new ApiError("Something went wrong. Please try again.", 0);
+}
