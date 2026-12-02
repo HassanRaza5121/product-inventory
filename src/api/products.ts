@@ -106,3 +106,10 @@ export async function updateProduct(id: number, changes: Partial<ProductInput>, 
   if (!isRecord(data) || data.id !== id) throw new ApiError("The server sent data in an unexpected format.", 0);
   // We do NOT use the rest of the response: this server forgets everything, so IT is not the truth. Our screen is.
 }
+
+
+// DELETE /products/5. DummyJSON answers with the product plus isDeleted: true.
+export async function deleteProduct(id: number): Promise<void> {
+  const data = await request(`/products/${id}`, { method: "DELETE" });
+  if (!isRecord(data) || data.isDeleted !== true) throw new ApiError("The server did not confirm the deletion.", 0);
+}
