@@ -24,6 +24,11 @@ import ProductForm from "../components/ProductForm";
 import { createProduct } from "../api/products";
 import type { Product } from "../types/product";
 import type { ProductInput } from "../utils/productForm";
+import { updateProduct } from "../api/products";
+import { getChanges } from "../utils/productForm";
+
+
+
 function ProductsPage() {
   usePageTitle("Products");
   const [searchParams, setSearchParams] = useSearchParams();
@@ -96,7 +101,24 @@ function ProductsPage() {
     setDialog(null);
     showNotice(`"${product.title}" was added (the server returned id ${serverId}, simulated).`);
   };
-  // [STEP 7] the edit handler goes here
+    // EDIT. Pessimistic: wait for the server, then change the screen.
+  const handleEdit = async (product: Product, input: ProductInput) => {
+    const changes = getChanges(product, input); // only the fields that differ
+    if (Object.keys(changes).length === 0) {
+      setDialog(null);
+      showNotice("No changes to save.");
+      return; // nothing changed: don't bother the server
+    }
+
+    // A product created in this session has no record on the server, so there is nothing to update there.
+    if (!product.isLocal) await updateProduct(product.id, changes);
+
+    // Our own copy is the truth: merge the changes into the product we already have.
+    const updated: Product = { ...product, ...changes };
+    updateData((current) => ({ ...current, products: current.products.map((item) => (item.id === updated.id ? updated : item)) }));
+    setDialog(null);
+    showNotice(`"${updated.title}" was updated (demo: not saved on the server).`);
+  };
   // [STEP 8] the delete handler goes here
 
   const totalPages = data === null ? 1 : Math.max(1, Math.ceil(data.total / PAGE_SIZE));
@@ -125,7 +147,7 @@ function ProductsPage() {
   } else {
     content = (
       <div aria-busy={isStale} className={isStale ? "opacity-60 transition-opacity" : "transition-opacity"}>
-        <ProductTable products={data.products} />
+        <ProductTable products={data.products} onEdit={(product) => setDialog({ kind: "edit", product })} />
       </div>
     );
   }
@@ -160,7 +182,18 @@ function ProductsPage() {
         <ProductForm categories={categories} submitLabel="Add product" onSubmit={handleCreate} onCancel={closeDialog} />
       </Modal>
 
-      {/* [STEP 7] the edit dialog goes here */}
+            <Modal open={dialog?.kind === "edit"} title="Edit product" onClose={closeDialog}>
+        {dialog?.kind === "edit" && (
+          <ProductForm
+            key={dialog.product.id} // a different product means a fresh form
+            initial={dialog.product}
+            categories={categories}
+            submitLabel="Save changes"
+            onSubmit={(input) => handleEdit(dialog.product, input)}
+            onCancel={closeDialog}
+          />
+        )}
+      </Modal>
       {/* [STEP 8] the delete dialog goes here */}
 
       {notice !== null && <Notice key={notice.id} text={notice.text} tone={notice.tone} onDismiss={dismissNotice} />}
@@ -169,7 +202,3 @@ function ProductsPage() {
 }
 
 export default ProductsPage;
-
-function updateData(arg0: (current: any) => any) {
-    throw new Error("Function not implemented.");
-}

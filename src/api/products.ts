@@ -97,3 +97,12 @@ export async function createProduct(input: ProductInput): Promise<{ product: Pro
   };
   return { product, serverId: data.id };
 }
+
+// PATCH /products/5 with { price: 129 }. By REST convention:
+//   PATCH sends ONLY the fields that change; PUT sends the WHOLE item.
+// DummyJSON treats both as a merge (see the docs), so the method is a parameter you can switch to compare.
+export async function updateProduct(id: number, changes: Partial<ProductInput>, method: "PATCH" | "PUT" = "PATCH"): Promise<void> {
+  const data = await request(`/products/${id}`, { method, body: JSON.stringify(changes) });
+  if (!isRecord(data) || data.id !== id) throw new ApiError("The server sent data in an unexpected format.", 0);
+  // We do NOT use the rest of the response: this server forgets everything, so IT is not the truth. Our screen is.
+}
